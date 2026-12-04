@@ -46,7 +46,7 @@ const whereFor = (i, site, c) => {
   else if (/broken link/.test(i)) (seo.broken_urls || []).forEach(u => o.push(`Broken page: ${u}`))
   else if (/Slow response|TTFB|PageSpeed/.test(i)) { o.push(`Page tested: ${site.url}`); has(CACHE, 'No cache plugin detected.') }
   else if (/Security headers/.test(i)) { o.push('Set on: your hosting, Cloudflare or a security plugin'); has(SECP, 'No security plugin detected.') }
-  else if (/plugin update/.test(i)) (w.plugins_outdated || []).forEach(p => o.push(`${p.name}: ${p.from} → ${p.to}`))
+  else if (/plugin update/.test(i)) { /* listed in the Plugins to update box */ }
   else if (/theme update/.test(i)) (w.themes_outdated || []).forEach(p => o.push(`Theme ${p.name}: ${p.from} → ${p.to}`))
   else if (/core update/.test(i)) o.push(`WordPress ${w.wp_version} needs an update (Dashboard > Updates)`)
   else if (/Autoload/.test(i)) (w.autoload_top || []).forEach(p => o.push(`Option ${p.name}: ${p.kb} KB (the name usually shows which plugin)`))
@@ -71,6 +71,27 @@ function Login() {
     <input placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} />
     <input type="password" placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} />
     <button>Login</button>{err && <p className="bd">{err}</p>}</form></div>
+}
+
+function PluginUpdates({ site, list, onDone }) {
+  const [st, setSt] = useState({}), [busy, setBusy] = useState(false)
+  const upd = async p => {
+    setSt(x => ({ ...x, [p.file]: 'Updating…' }))
+    const r = await api('action', { site_id: site.id, action: 'update_plugin', plugin: p.file })
+    const j = await r.json().catch(() => ({}))
+    setSt(x => ({ ...x, [p.file]: r.ok && j.ok ? 'Updated ✓' : 'Failed: ' + (j.message || r.status) }))
+  }
+  const one = async p => { if (!confirm(`Update ${p.name} now?\n\nTake a backup first. If the update breaks the site you may need to restore it.`)) return; setBusy(true); await upd(p); setBusy(false); onDone() }
+  const all = async () => { if (!confirm(`Update all ${list.length} plugins now?\n\nTake a backup first. If an update breaks the site you may need to restore it.`)) return; setBusy(true); for (const p of list) await upd(p); setBusy(false); onDone() }
+  const ok = list.every(p => p.file)
+  return <div style={{ background: 'var(--acbg)', color: 'var(--actx)', borderRadius: 8, padding: '8px 12px', margin: '8px 0', fontSize: 13 }}>
+    <b>Plugins to update</b>
+    {list.map(p => <div key={p.name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 6 }}>
+      <span>{p.name}: {p.from} → {p.to}{st[p.file] ? <b> · {st[p.file]}</b> : null}</span>
+      {p.file && <button className="g" disabled={busy} onClick={() => one(p)} style={{ padding: '4px 10px', fontSize: 12 }}>Update</button>}</div>)}
+    {ok && list.length > 1 && <button disabled={busy} onClick={all} style={{ marginTop: 10 }}>{busy ? 'Updating…' : `Update all (${list.length})`}</button>}
+    {!ok && <div className="muted" style={{ marginTop: 6 }}>Install connector plugin v1.3 and click Check now to enable the Update buttons.</div>}
+  </div>
 }
 
 function Detail({ site, onBack, reload }) {
@@ -98,6 +119,7 @@ function Detail({ site, onBack, reload }) {
           {o && <div style={{ background: 'var(--card)', border: '1px solid var(--mdbd)', borderRadius: 8, padding: '10px 14px', margin: '4px 0 8px', fontSize: 13, color: 'var(--tx)' }}>
             <b>{f.title}</b>
             {(() => { const wl = whereFor(i, site, c); return wl.length > 0 && <div style={{ background: 'var(--acbg)', color: 'var(--actx)', borderRadius: 8, padding: '8px 12px', margin: '8px 0', fontSize: 13 }}><b>Where is the problem?</b>{wl.map((x, n) => <div key={n} style={{ marginTop: 3 }}>• {x}</div>)}</div> })()}
+            {/plugin update/.test(i) && site.wp_key && <PluginUpdates site={site} list={w.plugins_outdated || []} onDone={() => run('c', 'check')} />}
             <ol style={{ paddingLeft: 18, margin: '8px 0' }}>{f.steps.map(x => <li key={x} style={{ marginBottom: 4 }}>{x}</li>)}</ol>
             {f.code && <pre style={{ background: 'var(--bg)', border: '1px solid var(--line)', borderRadius: 8, padding: 10, overflowX: 'auto', fontSize: 12 }}>{f.code}</pre>}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
